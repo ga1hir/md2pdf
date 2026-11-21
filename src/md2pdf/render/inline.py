@@ -465,7 +465,7 @@ class JParagraph(Flowable):
                 c.setFillColor(run.color)
                 c.drawString(rx, ry, run.ruby)
 
-            # 下線（リンク・<u>）＋リンク注釈
+            # 下線（リンク・<u>）
             if run.underline and atom.text:
                 # 両端揃え・追い込みの字間 gap も、次の原子が下線付きなら足して線を途切れさせない
                 uw = atom.width
@@ -474,6 +474,19 @@ class JParagraph(Flowable):
                 c.setStrokeColor(run.color)
                 c.setLineWidth(0.5)
                 c.line(x, baseline - 1.2, x + uw, baseline - 1.2)
-            if run.link and atom.text:
-                c.linkURL(run.link, (x, baseline - 2, x + atom.width, baseline + size),
-                          relative=0, thickness=0)
+
+        # リンク注釈: 同じ URL の原子が続く範囲を、行ごとに 1 つの注釈にする（空白・字間も含む）。
+        # リンクの中の太字・ルビは別の Run になるので、Run の同一性ではなく URL の値で比べる。
+        # 描画中のキャンバスは枠・脚注・表のセルの位置へ移されているので relative=1（GitHub #8。
+        # relative=0 だと矩形がページの原点からの座標になり、ページの左下にずれる）
+        i = 0
+        while i < n:
+            link = atoms[i].run.link
+            j = i
+            while j + 1 < n and atoms[j + 1].run.link == link:
+                j += 1
+            if link:
+                top = max(a.run.size * (0.7 if a.run.sup else 1.0) for a in atoms[i:j + 1])
+                c.linkURL(link, (xs[i], baseline - 2, xs[j] + atoms[j].width, baseline + top),
+                          relative=1, thickness=0)
+            i = j + 1

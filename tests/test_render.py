@@ -934,6 +934,87 @@ def test_inline_code_bg_separate_spans():
     assert len(para.canv.rects) == 2
 
 
+_LINK_BODY_URL = "https://www.example.org/body/link.html"
+_LINK_FN_URL = "https://www.example.org/docs/a/rather/long/path/to/a/page.html"
+_LINK_SRC = (
+    "# Footnote link test\n\n"
+    f"This paragraph has a link in the body: <{_LINK_BODY_URL}>.\n\n"
+    "This paragraph has a footnote with a URL.[^1]\n\n"
+    f"[^1]: See <{_LINK_FN_URL}> for details.\n"
+)
+
+
+def _link_annots(page) -> list[tuple[str, tuple[float, float, float, float]]]:
+    """ページのリンク注釈の (URI, /Rect) の一覧。"""
+    out = []
+    for ref in page.get("/Annots") or []:
+        annot = ref.get_object()
+        if annot.get("/Subtype") == "/Link":
+            out.append((str(annot["/A"]["/URI"]), tuple(float(v) for v in annot["/Rect"])))
+    return out
+
+
+def _link_annots_of(tmp_path: Path, src: str, preset: str = "a4-38x35"):
+    out = tmp_path / "link.pdf"
+    _convert(src, preset, out)
+    return _link_annots(PdfReader(str(out)).pages[0])
+
+
+@pytest.mark.parametrize("preset", ["a4-38x35", "b5h-40x40"])
+def test_link_annotation_over_text(tmp_path, preset):
+    """リンクの注釈は、本文でも脚注でもリンクの文字の上に置く（GitHub #8）。"""
+    out = tmp_path / "link.pdf"
+    _convert(_LINK_SRC, preset, out)
+    page = PdfReader(str(out)).pages[0]
+    annots = _link_annots(page)
+    # 前提: どちらの URL も 1 行に収まる（注釈は 1 つずつ）
+    assert sorted(u for u, _ in annots) == sorted([_LINK_BODY_URL, _LINK_FN_URL])
+    # 本文の枠（脚注も枠の下端に組む）の内側にある。旧版はページの左下の余白に置いていた
+    fx, fy, fw, fh = layout.resolve(preset).frame
+    for _, (x0, y0, x1, y1) in annots:
+        assert fx - 2 <= x0 < x1 <= fx + fw + 2
+        assert fy - 2 <= y0 < y1 <= fy + fh + 2
+    # URL の文字の原点が注釈の矩形に入り、どの注釈も URL の文字を覆う
+    origins = _stamp_positions(page, "https://")
+    assert len(origins) == 2
+
+    def inside(o, r):
+        return r[0] - 0.01 <= o[0] < r[2] and r[1] <= o[1] <= r[3]
+
+    assert all(any(inside(o, r) for _, r in annots) for o in origins)
+    assert all(any(inside(o, r) for o in origins) for _, r in annots)
+
+
+@pytest.mark.parametrize("src,n_cjk", [
+    ("　詳しくは[公式サイト](https://e.x)を見てください。\n", 5),       # 和文は 1 字 1 アトム
+    ("　詳しくは[**太字**と通常](https://e.x)を見てください。\n", 5),   # 太字で Run が分かれる
+    ("　詳しくは [the official site](https://e.x) を見てください。\n", 0),  # 空白を含む
+])
+def test_link_one_annotation(tmp_path, src, n_cjk):
+    """1 つのリンクは、字・語・Run ごとに分けず 1 つの注釈にする（GitHub #8）。"""
+    lay = layout.resolve("a4-38x35")
+    annots = _link_annots_of(tmp_path, src)
+    assert len(annots) == 1
+    uri, (x0, _, x1, _) = annots[0]
+    assert uri == "https://e.x"
+    assert x1 - x0 >= n_cjk * lay.font_size - 0.01
+
+
+def test_link_annotation_per_line(tmp_path):
+    """行をまたぐリンクは、行ごとに 1 つの注釈（GitHub #8）。"""
+    lay = layout.resolve("a4-38x35")
+    annots = _link_annots_of(tmp_path, "あ" * 35 + "[いいいいいい](https://e.x)です。\n")
+    assert len(annots) == 2
+    (u1, r1), (u2, r2) = sorted(annots, key=lambda a: -a[1][1])  # 上の行から
+    assert u1 == u2 == "https://e.x"
+    fx = lay.frame[0]
+    # 1 行目は「いいい」で行末まで、2 行目は行頭から「いいい」
+    assert abs(r1[0] - (fx + 35 * lay.font_size)) < 0.01
+    assert abs(r1[2] - (fx + lay.body_width)) < 0.01
+    assert abs(r2[0] - fx) < 0.01
+    assert abs(r2[2] - (fx + 3 * lay.font_size)) < 0.01
+
+
 def _three_pages() -> str:
     return "\n\n".join(f"段落{i}。" + "本文" * 300 for i in range(6)) + "\n"
 
