@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-29
+
 ### 追加
 
 - `--source-name` で、原稿 Markdown のファイル名（パスを除いた名前）を各ページの右上に入れられるようにした。
@@ -129,7 +131,8 @@
   保存時の自動再生成（`--watch`）。
 - 日本語フォント（Noto Serif JP / Noto Sans JP / Noto Sans Mono CJK JP）を同梱。
 
-[Unreleased]: https://github.com/ga1hir/md2pdf/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/ga1hir/md2pdf/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/ga1hir/md2pdf/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ga1hir/md2pdf/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ga1hir/md2pdf/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ga1hir/md2pdf/tree/v0.1.0
