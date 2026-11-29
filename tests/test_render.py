@@ -1211,7 +1211,8 @@ def test_stamps_keep_page_count(tmp_path, preset, kind):
         src = _footnote_src()
     plain = _convert(src, preset, tmp_path / "p.pdf")
     stamped = _convert_with_source(src, preset, tmp_path / "s.pdf", _MTIME_A, timestamp=True)
-    assert plain == stamped
+    named = _convert_with_name(src, preset, tmp_path / "n.pdf", "ch01.md")
+    assert plain == stamped == named
 
 
 def test_timestamp_off_by_default(tmp_path):
@@ -1275,6 +1276,81 @@ def test_merge_source_date_per_file(tmp_path, monkeypatch):
         assert _source_text(want) in text, i
         assert _source_text(other) not in text, i
         assert _stamp_text() in text
+
+
+# --- 原稿ファイル名（--source-name） -----------------------------------------------------
+
+def _convert_with_name(src: str, preset: str, out: Path, name: str, **kw) -> int:
+    from md2pdf.document import SourceName
+    lay = layout.resolve(preset)
+
+    def make():
+        b = Builder(lay)
+        return [SourceName(name)] + b.build(src), b
+
+    return render_passes(str(out), make, lay, **kw)
+
+
+@pytest.mark.parametrize("preset", ["a4-38x35", "b5h-40x40"])
+def test_source_name_top_right(tmp_path, preset):
+    """SourceName: 全ページの上余白に、本文の右端揃え・ノンブルと上下対称の高さでファイル名が入る。"""
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    from md2pdf import config
+    out = tmp_path / "n.pdf"
+    _convert_with_name(_three_pages(), preset, out, "ch01.md")
+    lay = layout.resolve(preset)
+    x, y, w, h = lay.frame
+    _, page_h = lay.page_size
+    size = lay.font_size * 0.7
+    base = page_h - max(14.0, (page_h - (y + h)) * 0.45) - size * 0.7
+    reader = PdfReader(str(out))
+    assert len(reader.pages) >= 2
+    for page in reader.pages:
+        (nx, ny), = _stamp_positions(page, "ch01.md")
+        assert abs(nx + stringWidth("ch01.md", config.FONT_SANS, size) - (x + w)) < 0.5
+        assert abs(ny - base) < 0.5
+        assert y + h < ny and ny + size < page_h - 14.0
+
+
+def test_cli_source_name_separate_files(tmp_path):
+    """--merge なしの複数入力: 各 PDF にそれぞれの原稿のファイル名（和文名も）が入る。
+    指定しなければ入らない。"""
+    from md2pdf.cli import main
+    a = tmp_path / "ch01.md"
+    b = tmp_path / "第2章 はじめに.md"
+    for p in (a, b):
+        p.write_text(_three_pages(), encoding="utf-8")
+    assert main(["--source-name", str(a), str(b)]) == 0
+    for p, other in ((a, b), (b, a)):
+        for page in PdfReader(str(p.with_suffix(".pdf"))).pages:
+            text = page.extract_text()
+            assert p.name in text
+            assert other.name not in text
+    assert main([str(a)]) == 0
+    for page in PdfReader(str(a.with_suffix(".pdf"))).pages:
+        assert a.name not in page.extract_text()
+
+
+def test_merge_source_name_per_file(tmp_path):
+    """--merge: 各ページにそのページの原稿のファイル名が入る。2 件目が 1 ページに収まらない段落で
+    始まっても切り替わる。ページ数はオプションなしと同じ。"""
+    from md2pdf.cli import main
+    a = tmp_path / "ch01.md"
+    b = tmp_path / "ch02.md"
+    a.write_text(_three_pages(), encoding="utf-8")
+    b.write_text(_long_first_para(), encoding="utf-8")
+    n_a = _convert(_three_pages(), "a4-38x35", tmp_path / "a_only.pdf")
+    plain = tmp_path / "plain.pdf"
+    out = tmp_path / "m.pdf"
+    assert main(["--merge", "-o", str(plain), str(a), str(b)]) == 0
+    assert main(["--merge", "--source-name", "-o", str(out), str(a), str(b)]) == 0
+    pages = PdfReader(str(out)).pages
+    assert len(pages) == _pages(plain) > n_a + 1
+    for i, page in enumerate(pages):
+        text = page.extract_text()
+        want, other = ("ch01.md", "ch02.md") if i < n_a else ("ch02.md", "ch01.md")
+        assert want in text, i
+        assert other not in text, i
 
 
 # --- 表キャプション（GitHub #3） -------------------------------------------------------

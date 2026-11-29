@@ -145,6 +145,7 @@ class MdDocTemplate(BaseDocTemplate):
         self.start_page = start_page           # 1 ページ目のノンブル（章単位の分割出力用）
         self.timestamp = timestamp             # 右下に PDF 作成日時を入れる
         self._source_mtime: Optional[float] = None  # 右下に出す原稿の更新日時（SourceDate が設定）
+        self._source_name: Optional[str] = None     # 右上に出す原稿のファイル名（SourceName が設定）
         self._page_fn_ids: list[int] = []      # このページで参照された脚注 id
         self._carry_fn: list[int] = []         # 前ページから繰り越した脚注 id
         self._fn_cache: dict[int, tuple[JParagraph, float]] = {}
@@ -258,6 +259,7 @@ class MdDocTemplate(BaseDocTemplate):
         self._page_fn_ids = []
         self._draw_page_number(canvas)
         self._draw_stamps(canvas)
+        self._draw_source_name(canvas)
 
     def _has_overflow_pending(self) -> bool:
         return bool(self._band(self._pending_ids())[1])
@@ -299,6 +301,24 @@ class MdDocTemplate(BaseDocTemplate):
             canvas.drawRightString(x + w, y, text)
             y += size * 1.25
 
+    def _source_name_baseline(self, size: float) -> float:
+        """原稿ファイル名のベースライン。ノンブルと上下対称に、字の上端（字の大きさの 0.7 倍を
+        字高とみなす）を用紙上端から `_nombre_baseline` と同じ割合の位置に置く。"""
+        _, y, _, h = self.layout.frame
+        _, page_h = self.layout.page_size
+        top = page_h - (y + h)
+        return page_h - max(14.0, top * 0.45) - size * 0.7
+
+    def _draw_source_name(self, canvas) -> None:
+        """原稿のファイル名を上余白に、本文ブロックの右端揃えで描く（右下の日時と右端がそろう）。"""
+        if not self._source_name:
+            return
+        x, _, w, _ = self.layout.frame
+        size = self.layout.font_size * 0.7
+        canvas.setFont(config.FONT_SANS, size)
+        canvas.setFillColor(config.COLOR_PAGE_NUMBER)
+        canvas.drawRightString(x + w, self._source_name_baseline(size), self._source_name)
+
     def _draw_footnotes(self, canvas, taken: list[tuple[JParagraph, float]]) -> float:
         """脚注を帯（本文ブロック下部〜ノンブル直上）に下詰めで描き、区切り罫の y を返す。"""
         x, _, w, _ = self.layout.frame
@@ -337,6 +357,20 @@ class SourceDate(ActionFlowable):
 
     def apply(self, doc) -> None:
         doc._source_mtime = self.mtime
+
+
+class SourceName(ActionFlowable):
+    """以降のページの右上に出す原稿のファイル名を切り替える番兵。
+
+    置き方と効き方は SourceDate と同じ（大きさを持たず、--merge では各ファイルの先頭に置く）。
+    """
+
+    def __init__(self, name: str) -> None:
+        ActionFlowable.__init__(self)
+        self.name = name
+
+    def apply(self, doc) -> None:
+        doc._source_name = self.name
 
 
 class _CondPageBreak(ActionFlowable):

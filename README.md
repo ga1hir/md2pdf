@@ -67,6 +67,7 @@ md2pdf --title "私の本" --author "著者名" input.md
 md2pdf --no-page-number input.md
 md2pdf --timestamp input.md              # 右下に PDF 作成日時を入れる
 md2pdf --source-date input.md            # 右下に原稿 Markdown の更新日時を入れる
+md2pdf --source-name input.md            # 右上に原稿 Markdown のファイル名を入れる
 
 # ノンブルを途中のページから始める（章ごとに分けて出力する場合）
 md2pdf --start-page 21 ch02.md
@@ -92,6 +93,11 @@ md2pdf --start-page 21 ch02.md ch03.md   # ch03 は ch02 の最終ページの�
 `--merge` では各ページにそのページの元になった原稿の更新日時が入り、`--merge` なしの複数入力では
 PDF ごとにそれぞれの原稿の日時が入ります。更新日時はファイルのコピーや `git checkout` でも
 変わる点に注意してください。どちらも余白に描くだけなので、版面とページ数は変わりません。
+
+`--source-name` を付けると、原稿 Markdown のファイル名（`01_intro.md` のようにパスを除いた名前）を
+各ページの右上（上余白、本文の右端に揃えた位置）に入れます。校正紙のページがどの原稿から来たかを
+見分けるためのものです。`--merge` では各ページにそのページの元になった原稿の名前が入ります。
+これも余白に描くだけなので、版面とページ数は変わりません。
 
 変換後、各ファイルおよび合計のページ数を表示します。
 

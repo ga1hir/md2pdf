@@ -8,6 +8,7 @@
   md2pdf --start-page 21 ch02.md   ノンブルを 21 から始める（複数入力なら連番）
   md2pdf --timestamp input.md      右下に PDF 作成日時を入れる
   md2pdf --source-date input.md    右下に原稿 Markdown の更新日時を入れる
+  md2pdf --source-name input.md    右上に原稿 Markdown のファイル名を入れる
 
 変換後に各ファイルおよび合計のページ数を表示する。
 """
@@ -22,7 +23,7 @@ from typing import Optional
 
 from . import layout as layoutmod
 from .builder import Builder
-from .document import SourceDate, render_passes
+from .document import SourceDate, SourceName, render_passes
 from .layout import PRESETS
 
 
@@ -58,6 +59,8 @@ def build_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     p.add_argument("--source-date", action="store_true",
                    help="原稿 Markdown の更新日時を右下に入れる（原稿更新: YYYY-MM-DD HH:MM）。"
                         "--timestamp と併用すると 2 行になる")
+    p.add_argument("--source-name", action="store_true",
+                   help="原稿 Markdown のファイル名を右上に入れる")
     p.add_argument("--start-page", type=int, metavar="N",
                    help="最初のページのノンブル（既定 1）。--merge なしの複数入力では"
                         " 2 件目以降を前ファイルに続く連番にする")
@@ -99,6 +102,8 @@ def _convert_one(path: Path, lay, args, start_page: int = 1) -> Optional[int]:
             story = b.build(text)
             if args.source_date:
                 story.insert(0, SourceDate(path.stat().st_mtime))
+            if args.source_name:
+                story.insert(0, SourceName(path.name))
             return story, b
 
         pages = render_passes(str(out), make, lay,
@@ -142,6 +147,8 @@ def _convert_merged(paths: list[Path], lay, args) -> Optional[int]:
             if args.source_date:
                 # ページごとにそのページの原稿の更新日時を出すため、各ファイルの先頭で切り替える
                 story.append(SourceDate(path.stat().st_mtime))
+            if args.source_name:
+                story.append(SourceName(path.name))   # 同じくページごとにそのページの原稿名
             story.extend(new_flowables)
             b.next_file()
         return story, b
