@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-11-29
+
 ### 修正
 
 - 本文の `**…**` と見出しが太字にならず、通常の太さで描かれる問題を修正
@@ -155,7 +157,8 @@
   保存時の自動再生成（`--watch`）。
 - 日本語フォント（Noto Serif JP / Noto Sans JP / Noto Sans Mono CJK JP）を同梱。
 
-[Unreleased]: https://github.com/ga1hir/md2pdf/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/ga1hir/md2pdf/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/ga1hir/md2pdf/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/ga1hir/md2pdf/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/ga1hir/md2pdf/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ga1hir/md2pdf/compare/v0.2.0...v0.3.0
