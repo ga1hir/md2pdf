@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -683,10 +684,64 @@ def _svg_intrinsic_size(data: bytes) -> "tuple[float, float]":
     return w, h
 
 
+_SVG_START_TAG_RE = re.compile(r"<[A-Za-z][^<>]*>")
+_SVG_STYLE_ELEM_RE = re.compile(r"(<style\b[^<>]*>)(.*?)(</style\s*>)", re.DOTALL | re.IGNORECASE)
+_SVG_FONT_ATTR_RE = re.compile(r"""(\sfont-family\s*=\s*)(["'])(.*?)\2""", re.DOTALL)
+_SVG_STYLE_ATTR_RE = re.compile(r"""(\sstyle\s*=\s*)(["'])(.*?)\2""", re.DOTALL)
+_CSS_FONT_FAMILY_RE = re.compile(r"(font-family\s*:\s*)([^;}!]+)", re.IGNORECASE)
+_FAMILY_QUOTES = ("&quot;", "&apos;", '"', "'")
+
+
+def _map_family_item(item: str) -> str:
+    """font-family の 1 項目を別名表で読み替える。名前だけを差し替え、引用符と前後の空白は残す。"""
+    from .. import fontreg
+    core = item.strip()
+    if not core:
+        return item
+    lead = item[:len(item) - len(item.lstrip())]
+    trail = item[len(item.rstrip()):]
+    quote, name = "", core
+    for q in _FAMILY_QUOTES:
+        if len(core) >= 2 * len(q) and core.startswith(q) and core.endswith(q):
+            quote, name = q, core[len(q):-len(q)]
+            break
+    family = fontreg.svg_family_alias(name)
+    return item if family is None else f"{lead}{quote}{family}{quote}{trail}"
+
+
+def _map_family_list(value: str) -> str:
+    return ",".join(_map_family_item(part) for part in value.split(","))
+
+
+def _map_css_families(css: str) -> str:
+    return _CSS_FONT_FAMILY_RE.sub(lambda m: m.group(1) + _map_family_list(m.group(2)), css)
+
+
+def _map_svg_font_families(text: str) -> str:
+    """SVG の font-family の名前を、fontreg の別名表で同梱 Noto の family 名へ読み替える（GitHub #9）。
+
+    resvg は同梱フォントしか見ない（skip_system_fonts）ため、Hiragino Sans や Arial のような
+    名前はそのままだと見つからず明朝（serif_family）に落ちる。開始タグの font-family 属性と
+    style 属性、<style> 要素の CSS だけを書き換え、文字の本文やほかの部分は変えない。
+    表に無い名前はそのまま残す。
+    """
+    def tag(m: "re.Match[str]") -> str:
+        t = _SVG_FONT_ATTR_RE.sub(
+            lambda a: a.group(1) + a.group(2) + _map_family_list(a.group(3)) + a.group(2),
+            m.group(0))
+        return _SVG_STYLE_ATTR_RE.sub(
+            lambda a: a.group(1) + a.group(2) + _map_css_families(a.group(3)) + a.group(2), t)
+
+    text = _SVG_START_TAG_RE.sub(tag, text)
+    return _SVG_STYLE_ELEM_RE.sub(
+        lambda m: m.group(1) + _map_css_families(m.group(2)) + m.group(3), text)
+
+
 def _svg_via_resvg(data: bytes, max_width: float, max_height: float) -> Optional[Flowable]:
     """resvg で SVG を高解像度ラスタライズして埋め込む（marker/ネスト画像/各種効果に対応）。
 
-    同梱 Noto のみを使い（skip_system_fonts）機種非依存の確定描画にする。失敗時は None。
+    同梱 Noto のみを使い（skip_system_fonts）機種非依存の確定描画にする。同梱に無い
+    font-family の名前は、fontreg の別名表で同梱 Noto へ読み替えてから描く。失敗時は None。
     """
     try:
         import hashlib
@@ -701,11 +756,13 @@ def _svg_via_resvg(data: bytes, max_width: float, max_height: float) -> Optional
         if not iw or not ih:
             iw, ih = 600.0, 400.0
         ss = 2  # スーパーサンプリング（印刷で滲まない解像度）
-        key = "svg-resvg-%d-%s" % (ss, hashlib.sha1(data).hexdigest()[:20])
+        svg = _map_svg_font_families(data.decode("utf-8", "replace"))
+        # 読み替え後の内容で引くので、読み替え前に描いた古い PNG は使われない
+        key = "svg-resvg-%d-%s" % (ss, hashlib.sha1(svg.encode("utf-8")).hexdigest()[:20])
         png_path = cache_path(key, ".png")
         if not os.path.exists(png_path):
             png = resvg_py.svg_to_bytes(
-                svg_string=data.decode("utf-8", "replace"),
+                svg_string=svg,
                 skip_system_fonts=True,
                 font_dirs=[str(fontreg.fonts_dir())],
                 sans_serif_family="Noto Sans JP",

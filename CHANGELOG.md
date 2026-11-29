@@ -5,6 +5,18 @@
 
 ## [Unreleased]
 
+### 修正
+
+- SVG の `font-family` に `Hiragino Sans` や `Arial` などを指定した文字が、ゴシックではなく明朝で描かれる
+  問題を修正（[#9](https://github.com/ga1hir/md2pdf/issues/9)）。
+  - よく使う書体名を同梱の Noto に読み替えてから描く。`Hiragino Sans`・`Yu Gothic`・`Meiryo`・`Arial`・
+    `Helvetica` などはゴシック、`Hiragino Mincho ProN`・`Yu Mincho`・`Times New Roman` などは明朝になる。
+    太字の指定はそれぞれの太字になる。
+  - `font-family` 属性（`<g>` から受け継ぐ場合も）、`style` 属性、`<style>` 要素の指定が対象。
+    名前の大文字小文字の違いは問わない。
+  - 読み替えの表にない書体名や、`font-family` の指定がない文字は、従来どおり明朝になる。
+  - SVG の図の中の文字だけの変更で、本文の組版とページ数は変わらない。
+
 ## [0.4.0] - 2026-11-29
 
 ### 追加

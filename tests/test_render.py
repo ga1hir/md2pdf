@@ -231,6 +231,71 @@ def test_svg_with_marker_renders(tmp_path):
     assert pages >= 1 and out.stat().st_size > 1000
 
 
+# --- SVG の書体（GitHub #9） -----------------------------------------------------------
+
+def test_svg_font_family_aliases_mapped():
+    """resvg に渡す前に、別名表の font-family を同梱 Noto の family 名へ読み替える。
+    引用符と空白は残し、表に無い名前と文字の本文は変えない。"""
+    import xml.etree.ElementTree as ET
+    from md2pdf.render.flowables import _map_svg_font_families as m
+    assert m('<text font-family="Hiragino Sans">a</text>') == \
+        '<text font-family="Noto Sans JP">a</text>'
+    assert m('<text font-family="Arial, Roboto">a</text>') == \
+        '<text font-family="Noto Sans JP, Roboto">a</text>'
+    assert m("""<text font-family="'Hiragino Kaku Gothic ProN'">a</text>""") == \
+        """<text font-family="'Noto Sans JP'">a</text>"""
+    assert m('<text font-family="&quot;Helvetica&quot;">a</text>') == \
+        '<text font-family="&quot;Noto Sans JP&quot;">a</text>'
+    assert m('<text font-family="arial">a</text>') == '<text font-family="Noto Sans JP">a</text>'
+    assert m('<text font-family="Hiragino Mincho ProN">a</text>') == \
+        '<text font-family="Noto Serif JP">a</text>'
+    assert m('<g font-family="Meiryo"><text>a</text></g>') == \
+        '<g font-family="Noto Sans JP"><text>a</text></g>'
+    # style 属性（' 区切りでも XML が壊れない）と <style> 要素
+    styled = m("""<svg xmlns="http://www.w3.org/2000/svg">"""
+               """<text style='fill:#000; font-family: "Yu Gothic", Roboto'>a</text>"""
+               """<text style="font-family:'Arial' !important">b</text></svg>""")
+    assert """font-family: "Noto Sans JP", Roboto'""" in styled
+    assert """font-family:'Noto Sans JP' !important""" in styled
+    ET.fromstring(styled)
+    assert m('<style>text { font-family: "Hiragino Sans"; }</style>') == \
+        '<style>text { font-family: "Noto Sans JP"; }</style>'
+    # 表に無い名前、文字の本文はそのまま
+    for s in ('<text font-family="Roboto">a</text>',
+              '<text>font-family: Arial</text>',
+              '<text>font-family="Arial"</text>'):
+        assert m(s) == s
+
+
+@pytest.mark.parametrize("weight", ["normal", "bold"])
+def test_svg_font_family_alias_renders_gothic(tmp_path, monkeypatch, weight):
+    """resvg の経路で、Hiragino Sans や Arial（<g> からの継承も）の文字がゴシックで描かれる。
+    太字はゴシックの太字。"""
+    pytest.importorskip("resvg_py")
+    from md2pdf import cache
+    from md2pdf.render.flowables import _svg_via_resvg
+    monkeypatch.setattr(cache, "_CACHE_DIR", tmp_path / "cache")
+
+    def png(attrs: str, wrap: str = "") -> bytes:
+        text = (f'<text x="10" y="40" font-size="24px" font-weight="{weight}" {attrs}>'
+                f'永和の書体 ABC</text>')
+        if wrap:
+            text = f'<g {wrap}>{text}</g>'
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="60">'
+               f'<rect width="300" height="60" fill="#fff"/>{text}</svg>')
+        img = _svg_via_resvg(svg.encode("utf-8"), 1000, 1000)
+        assert img is not None
+        return Path(img.filename).read_bytes()
+
+    sans = png("""font-family="'Noto Sans JP'" """)
+    serif = png('font-family="Noto Serif JP"')
+    assert sans != serif
+    assert png('font-family="Hiragino Sans"') == sans
+    assert png('font-family="Arial"') == sans
+    assert png("", wrap='font-family="Arial"') == sans
+    assert png('font-family="Hiragino Mincho ProN"') == serif
+
+
 def test_leading_zenkaku_indent():
     """段落先頭の全角スペースが字下げ（1行目先頭の全角アトム）として復元される。"""
     lay = layout.resolve("a4-38x35")

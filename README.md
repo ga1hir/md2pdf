@@ -134,6 +134,9 @@ PDF ごとにそれぞれの原稿の日時が入ります。更新日時はフ�
   構文はスタイル付きコードブロックにフォールバックします。
 - SVG 画像内に埋め込まれた CJK テキストはフォント解決の都合で字形が出ない場合があります
   （図形は問題ありません）。
+- SVG 画像内の文字は同梱の Noto で描きます。`font-family` の `Hiragino Sans`・`Yu Gothic`・`Meiryo`・
+  `Arial`・`Helvetica` などはゴシック、`Hiragino Mincho ProN`・`Yu Mincho`・`Times New Roman` などは
+  明朝に読み替えます。それ以外の書体名や、`font-family` の指定がない文字は明朝になります。
 
 ## ライセンス
 

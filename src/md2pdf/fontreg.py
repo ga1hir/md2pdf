@@ -10,6 +10,7 @@ ReportLab は CFF/OTF を埋め込めないため、フォントはすべて Tru
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Optional
 
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
@@ -25,6 +26,39 @@ _FONT_FILES: dict[str, str] = {
     config.FONT_MONO: "NotoSansMonoCJKjp-Regular.ttf",
     config.FONT_MONO_BOLD: "NotoSansMonoCJKjp-Regular.ttf",  # Bold は Regular 流用
 }
+
+# SVG 内の font-family 名の別名表。svglib 経路では ReportLab へ別名登録し、resvg 経路では
+# svg_family_alias で同梱 Noto の family 名へ読み替える（GitHub #9）。表に無い名前は読み替えない。
+SVG_SANS_ALIASES: tuple[str, ...] = (
+    "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Hiragino Kaku Gothic Pro",
+    "Yu Gothic", "YuGothic", "Meiryo", "MS Gothic", "sans-serif",
+    "Helvetica", "Arial", "Noto Sans JP", "Noto Sans CJK JP",
+)
+SVG_SERIF_ALIASES: tuple[str, ...] = (
+    "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "MS Mincho",
+    "serif", "Times New Roman", "Noto Serif JP", "Noto Serif CJK JP",
+)
+SVG_SANS_FAMILY = "Noto Sans JP"     # 同梱 TTF の family 名（resvg のフォント DB 上の名前）
+SVG_SERIF_FAMILY = "Noto Serif JP"
+
+
+def _alias_key(name: str) -> str:
+    return " ".join(name.split()).casefold()
+
+
+_SVG_FAMILY_ALIASES: dict[str, str] = {
+    **{_alias_key(n): SVG_SANS_FAMILY for n in SVG_SANS_ALIASES},
+    **{_alias_key(n): SVG_SERIF_FAMILY for n in SVG_SERIF_ALIASES},
+}
+
+
+def svg_family_alias(name: str) -> Optional[str]:
+    """SVG の font-family の 1 項目（引用符を外した名前）を同梱 Noto の family 名へ読み替える。
+
+    大文字小文字と空白の違いは無視する（CSS の family 名の照合と同じ）。表に無ければ None。
+    """
+    return _SVG_FAMILY_ALIASES.get(_alias_key(name))
+
 
 _registered = False
 
@@ -78,14 +112,9 @@ def register_fonts() -> None:
     # フォント名で解決するため、これが無いと SVG 中の日本語が豆腐になる。
     sans = str(d / _FONT_FILES[config.FONT_SANS])
     serif = str(d / _FONT_FILES[config.FONT_SERIF])
-    sans_aliases = ["Hiragino Sans", "Hiragino Kaku Gothic ProN", "Hiragino Kaku Gothic Pro",
-                    "Yu Gothic", "YuGothic", "Meiryo", "MS Gothic", "sans-serif",
-                    "Helvetica", "Arial", "Noto Sans JP", "Noto Sans CJK JP"]
-    serif_aliases = ["Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "MS Mincho",
-                     "serif", "Times New Roman", "Noto Serif JP", "Noto Serif CJK JP"]
-    for alias in sans_aliases:
+    for alias in SVG_SANS_ALIASES:
         pdfmetrics.registerFont(TTFont(alias, sans))
-    for alias in serif_aliases:
+    for alias in SVG_SERIF_ALIASES:
         pdfmetrics.registerFont(TTFont(alias, serif))
 
     _registered = True
