@@ -1524,3 +1524,36 @@ def test_table_caption_footnote(tmp_path):
         pages = _page_texts(out)
         cap = next(i for i, t in enumerate(pages) if "キャプション" in t)
         assert "きゃぷしょんのちゅう。" in pages[cap] and "せるのちゅう。" in pages[cap]
+
+
+def test_bold_fonts_are_distinct():
+    """明朝・ゴシックの Bold は Regular の別名にならず、字形も字幅も Bold で組まれる（GitHub #10）。
+
+    同梱の Regular/Bold は PostScript 名が同じなので、ReportLab は付け直さないと Bold を Regular の別名にする。"""
+    from reportlab.pdfbase import pdfmetrics
+
+    from md2pdf import config, fontreg
+    fontreg.register_fonts()
+    get, width = pdfmetrics.getFont, pdfmetrics.stringWidth
+    for regular, bold in ((config.FONT_SERIF, config.FONT_SERIF_BOLD),
+                          (config.FONT_SANS, config.FONT_SANS_BOLD)):
+        assert get(bold) is not get(regular)
+        assert width("A", bold, 10) > width("A", regular, 10)  # 欧文は Bold が広い
+        assert width("漢", bold, 10) == width("漢", regular, 10) == 10  # 和文は 1em のまま
+    # 同じファイルを使う登録は従来どおり 1 つのフォントにまとまる
+    assert get(config.FONT_MONO_BOLD) is get(config.FONT_MONO)
+    assert get("Hiragino Sans") is get(config.FONT_SANS)
+    assert get("Yu Mincho") is get(config.FONT_SERIF)
+
+
+def test_bold_fonts_embedded(tmp_path):
+    """見出しと **…** があれば、明朝・ゴシックの太字のフォントが PDF に埋め込まれる（GitHub #10）。"""
+    src = ("# 見出しの太字の確認\n\n**段落の頭の語**を太字にする。\n\n"
+           "段落の途中の**この語**を太字にする。\n")
+    out = tmp_path / "bold.pdf"
+    _convert(src, "a4-38x35", out)
+    names = set()
+    for page in PdfReader(str(out)).pages:
+        for font in page["/Resources"]["/Font"].values():
+            names.add(str(font.get_object()["/BaseFont"]).split("+", 1)[-1])
+    assert {"NotoSerifJP-Regular", "NotoSerifJP-Bold", "NotoSansJP-Bold"} <= names

@@ -67,6 +67,20 @@ def fonts_dir() -> Path:
     return Path(__file__).resolve().parent / "fonts"
 
 
+def _ttfont(logical: str, path: Path) -> TTFont:
+    """TTFont を作り、PDF 上のフォント名（PostScript 名）をファイル名から付け直す（GitHub #10）。
+
+    fetch_fonts が可変フォントから切り出した Regular/Bold は name テーブルが同じで、PostScript 名が
+    どちらも NotoSerifJP-ExtraLight / NotoSansJP-Thin のまま。ReportLab は同じ PostScript 名の TTFont を
+    先に登録したものの別名にするため、そのままでは Bold が Regular の字形・字幅で組まれる。
+    ファイル名（拡張子なし）を名前にすれば Regular/Bold は別のフォントとして埋め込まれ、
+    同じファイルを使う登録（等幅 Bold、SVG の別名）は従来どおり 1 つのフォントにまとまる。
+    """
+    font = TTFont(logical, str(path))
+    font.face.name = path.stem.encode("ascii")
+    return font
+
+
 def register_fonts() -> None:
     """fonts/ のフォントを ReportLab に登録する（多重呼び出しは無視）。"""
     global _registered
@@ -83,7 +97,7 @@ def register_fonts() -> None:
                 "  pip install -e '.[fonts]'   （リポジトリのディレクトリで）\n"
                 "  python -m md2pdf.fetch_fonts"
             )
-        pdfmetrics.registerFont(TTFont(logical, str(path)))
+        pdfmetrics.registerFont(_ttfont(logical, path))
 
     # <b> などのインラインマークアップで太字へ切り替えられるよう family を登録
     pdfmetrics.registerFontFamily(
@@ -110,11 +124,12 @@ def register_fonts() -> None:
 
     # SVG 内の font-family 名を同梱フォントへ別名登録する。svglib は ReportLab の
     # フォント名で解決するため、これが無いと SVG 中の日本語が豆腐になる。
-    sans = str(d / _FONT_FILES[config.FONT_SANS])
-    serif = str(d / _FONT_FILES[config.FONT_SERIF])
+    # _ttfont を通すので、別名は本文の Regular と同じフォントにまとまる（別に埋め込まれない）。
+    sans = d / _FONT_FILES[config.FONT_SANS]
+    serif = d / _FONT_FILES[config.FONT_SERIF]
     for alias in SVG_SANS_ALIASES:
-        pdfmetrics.registerFont(TTFont(alias, sans))
+        pdfmetrics.registerFont(_ttfont(alias, sans))
     for alias in SVG_SERIF_ALIASES:
-        pdfmetrics.registerFont(TTFont(alias, serif))
+        pdfmetrics.registerFont(_ttfont(alias, serif))
 
     _registered = True
