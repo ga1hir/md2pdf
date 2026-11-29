@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-11-29
+
 ### 修正
 
 - SVG の `font-family` に `Hiragino Sans` や `Arial` などを指定した文字が、ゴシックではなく明朝で描かれる
@@ -143,7 +145,8 @@
   保存時の自動再生成（`--watch`）。
 - 日本語フォント（Noto Serif JP / Noto Sans JP / Noto Sans Mono CJK JP）を同梱。
 
-[Unreleased]: https://github.com/ga1hir/md2pdf/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/ga1hir/md2pdf/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/ga1hir/md2pdf/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/ga1hir/md2pdf/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ga1hir/md2pdf/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ga1hir/md2pdf/compare/v0.1.0...v0.2.0
